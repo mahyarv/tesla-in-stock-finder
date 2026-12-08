@@ -1,0 +1,154 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { width: 330px; margin: 0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 13px; color: #171a20; }
+    .pad { padding: 14px; }
+    h2 { margin: 0 0 4px; font-size: 15px; }
+    .sub { color: #6b7280; font-size: 12px; margin-bottom: 12px; }
+    .row { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; }
+    label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    button { border: 1px solid #e5e7eb; background: #fff; border-radius: 8px; padding: 8px 12px; font-weight: 600; cursor: pointer; font-size: 12px; }
+    button.primary { background: #e82127; color: #fff; border-color: #e82127; }
+    button:hover { background: #f3f4f6; }
+    button.primary:hover { background: #c81e23; }
+    .status { font-size: 12px; color: #6b7280; margin-top: 8px; }
+    .wl { list-style: none; padding: 0; margin: 8px 0; max-height: 160px; overflow-y: auto; }
+    .wl li { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid #e5e7eb; border-radius: 8px; margin-bottom: 6px; font-size: 12px; }
+    .wl li button { border: none; background: transparent; color: #e82127; cursor: pointer; font-size: 14px; padding: 0 4px; flex-shrink: 0; }
+    .wl-empty { color: #9ca3af; font-size: 12px; padding: 4px 0 8px; }
+    .wl-builder { display: flex; flex-direction: column; gap: 6px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px; }
+    .wl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .wl-field { display: flex; flex-direction: column; gap: 2px; }
+    .wl-field.full { grid-column: 1 / -1; }
+    .wl-field span { font-size: 10px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.02em; }
+    .wl-field select { width: 100%; border: 1px solid #d1d5db; border-radius: 6px; padding: 5px 6px; font-size: 12px; background: #fff; color: #171a20; }
+    .divider { height: 1px; background: #e5e7eb; margin: 12px 0; }
+    .btns { display: flex; gap: 8px; }
+  </style>
+</head>
+<body>
+  <div class="pad">
+    <h2>Tesla In-Stock Finder</h2>
+    <div class="sub">Catch in-stock Teslas before they sell.</div>
+
+    <div class="row">
+      <label><input type="checkbox" id="alerts"> New-arrival alerts</label>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="autoRefresh"> Auto-refresh (direct API poll + jitter; works in bg tabs)</label>
+    </div>
+    <div class="row">
+      <label>every
+        <input type="number" id="refreshSec" min="5" max="600" step="1"
+          style="width: 54px; border: 1px solid #e5e7eb; border-radius: 6px; padding: 4px 6px; font-size: 12px;">
+        s <span style="color: #9ca3af; font-size: 11px;">(5–600s ±25% jitter; keep tab open)</span>
+      </label>
+    </div>
+    <div class="status" style="margin-top: 2px;">If tesla.com blocks the session, it clears tesla.com cookies &amp; reloads automatically (no cooldown).</div>
+    <div class="row" style="margin: 8px 0 0;">
+      <button id="testRecovery" style="font-size: 11px; padding: 5px 8px;">Test block recovery (clears tesla.com cookies + reloads tab)</button>
+    </div>
+
+    <div class="status" id="lastSeen">No data yet.</div>
+
+    <div class="divider"></div>
+
+    <h2 style="font-size: 13px; margin-bottom: 6px;">Phone alerts (ntfy)</h2>
+    <div class="status" style="margin-top: 0;">
+      Install the free <b>ntfy</b> app (iOS / Android), then subscribe to your topic below. New cars push to your phone instantly.
+    </div>
+    <div class="row" style="margin: 8px 0 6px;">
+      <input type="text" id="topic" spellcheck="false" placeholder="ntfy topic"
+        style="flex: 1; min-width: 0; font-size: 11px; background: #f3f4f6; padding: 6px 8px; border: 1px solid #e5e7eb; border-radius: 6px;">
+      <button id="copyTopic">Copy</button>
+    </div>
+    <div class="row" style="margin: 0;">
+      <button id="saveTopic">Save topic</button>
+      <button id="testPush">Send test push</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <h2 style="font-size: 13px; margin-bottom: 6px;">Watchlist filters</h2>
+    <div class="wl-empty" id="wlEmpty" style="display:none;">Nothing watched yet. Pick filters below (leave on "Any" for wildcards) or click ☆ Watch on a car card.</div>
+    <ul class="wl" id="wl"></ul>
+    <div class="wl-builder">
+      <div class="wl-grid">
+        <div class="wl-field">
+          <span>Model</span>
+          <select id="wlModel">
+            <option value="model y" selected>Model Y</option>
+            <option value="model 3">Model 3</option>
+            <option value="model s">Model S</option>
+            <option value="model x">Model X</option>
+            <option value="cybertruck">Cybertruck</option>
+            <option value="">Any model</option>
+          </select>
+        </div>
+        <div class="wl-field">
+          <span>Condition</span>
+          <select id="wlType">
+            <option value="new" selected>New only (no demo)</option>
+            <option value="demo">Demo only</option>
+            <option value="">Any (New or Demo)</option>
+          </select>
+        </div>
+        <div class="wl-field full">
+          <span>Trim</span>
+          <select id="wlTrim">
+            <option value="premium all wheel drive" selected>Premium All-Wheel Drive</option>
+            <option value="premium rear wheel drive">Premium Rear-Wheel Drive</option>
+            <option value="long range all wheel drive">Long Range All-Wheel Drive</option>
+            <option value="long range rear wheel drive">Long Range Rear-Wheel Drive</option>
+            <option value="performance">Performance</option>
+            <option value="all wheel drive">All-Wheel Drive (any AWD)</option>
+            <option value="rear wheel drive">Rear-Wheel Drive (any RWD)</option>
+            <option value="">Any trim</option>
+          </select>
+        </div>
+        <div class="wl-field">
+          <span>Exterior Color</span>
+          <select id="wlColor">
+            <option value="" selected>Any color</option>
+            <option value="white">White</option>
+            <option value="quicksilver">Quicksilver</option>
+            <option value="grey">Stealth Grey / Silver</option>
+            <option value="black">Black</option>
+            <option value="red">Red / Ultra Red</option>
+            <option value="blue">Deep Blue</option>
+          </select>
+        </div>
+        <div class="wl-field">
+          <span>Seats</span>
+          <select id="wlSeats">
+            <option value="" selected>Any seats</option>
+            <option value="5">5 seats</option>
+            <option value="7">7 seats</option>
+            <option value="6">6 seats</option>
+          </select>
+        </div>
+      </div>
+      <button class="primary" id="wlAddBtn" style="width: 100%; margin-top: 2px;">+ Add watch filter</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="row" style="margin: 0 0 4px;">
+      <label style="flex-direction: column; align-items: flex-start; gap: 4px;">
+        <span style="font-size: 12px; color: #6b7280;">Inventory zip</span>
+        <input type="text" id="zip" inputmode="numeric" placeholder="78725"
+          style="width: 110px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px 8px; font-size: 12px;">
+      </label>
+    </div>
+    <div class="status" style="margin-top: 0;">Enter your 5-digit ZIP code (default 78725) · 00000 = all new inventory + TEST MODE (alerts every load, no cooldown)</div>
+
+    <div class="btns" style="margin-top: 10px;">
+      <button class="primary" id="openInv">Open inventory</button>
+      <button id="reload">Reload tab</button>
+    </div>
+  </div>
+  <script src="popup.js"></script>
+</body>
+</html>
